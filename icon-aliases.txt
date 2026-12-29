@@ -1,6 +1,6 @@
-# Explicit iOS system app equivalents only. Paths select original 1024px app icons.
-# No package-name guessing or generic fuzzy matches are permitted.
-com.android.dialer=@path:MobilePhone.app/Assets.car.export
-com.miui.gallery=@path:Applications/ClarityPhotos.app/Assets.car.export
-com.google.android.GoogleCameraEng=@path:Applications/ClarityCamera.app/Assets.car.export
-com.google.android.gm=@path:AppPlaceholders/MobileMail.app/Assets.car.export
+# Explicit Google/system iOS equivalents only.
+# Other apps keep their original icon; Pixel Launcher Enhanced can apply the pack's squircle mask.
+com.google.android.gm=ios18_gmail
+com.google.android.GoogleCameraEng=ios18_camera
+com.android.dialer=ios18_phone
+com.miui.gallery=ios18_photos
