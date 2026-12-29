@@ -72,4 +72,4 @@ with open("package_to_drawable.txt", "w", encoding="utf-8") as f:
     for pkg, drawable in mapping.items():
         f.write(pkg + "=" + drawable + "\\n")
 Path("icon-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-print(f"Matched {len(mapping)} of {len(packages)} apps; only explicit app-icon aliases used; PNGs copied byte-for-byte.")
+print(f"Matched {len(mapping)} of {len(packages)} apps; only explicit app-icon aliases used; source PNG bytes preserved exactly.")
