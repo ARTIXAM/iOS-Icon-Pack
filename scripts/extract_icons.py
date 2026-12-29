@@ -30,7 +30,7 @@ if aliases_file.exists():
     for line in aliases_file.read_text(encoding="utf-8").splitlines():
         if "=" in line and not line.lstrip().startswith("#"):
             pkg, alias = line.split("=", 1)
-            aliases[pkg.strip()] = norm(alias.strip())
+            aliases[pkg.strip()] = alias.strip()
 
 report, mapping = [], {}
 with zipfile.ZipFile(archive) as z:
@@ -44,28 +44,38 @@ with zipfile.ZipFile(archive) as z:
         by_stem.setdefault(norm(Path(item.filename).stem), []).append(item)
 
     for pkg in packages:
-        candidates = []
-        if pkg in aliases:
-            candidates.append(aliases[pkg])
-        candidates.extend([norm(pkg), norm(pkg.rsplit(".", 1)[-1])])
-        candidates = list(dict.fromkeys(k for k in candidates if k))
-        hits = []
-        matched_key = None
-        for key in candidates:
-            if by_stem.get(key):
-                hits = by_stem[key]
-                matched_key = key
-                break
+        hits, matched_key = [], None
+        alias = aliases.get(pkg, "")
+        if alias.startswith("@path:"):
+            fragment = alias[len("@path:"):].lower()
+            hits = [item for item in pngs if fragment in item.filename.lower()]
+            matched_key = alias
+        else:
+            candidates = []
+            if alias:
+                candidates.append(norm(alias))
+            candidates.extend([norm(pkg), norm(pkg.rsplit(".", 1)[-1])])
+            candidates = list(dict.fromkeys(k for k in candidates if k))
+            for key in candidates:
+                exact = by_stem.get(key, [])
+                prefix = [item for stem, items in by_stem.items() if stem.startswith(key) for item in items]
+                hits = exact or prefix
+                if hits:
+                    matched_key = key
+                    break
+
         if not hits:
-            report.append({"package": pkg, "status": "not-found", "search_keys": candidates})
+            report.append({"package": pkg, "status": "not-found", "search_key": matched_key})
             continue
 
         def rank(item):
             name = item.filename.lower()
             score = min(item.file_size, 100_000_000)
+            if "uiappearanceany" in name:
+                score += 100_000_000
             if "light" in name:
-                score += 50_000_000
-            if any(x in name for x in ("dark", "alternate", "thumbnail", "small")):
+                score += 40_000_000
+            if any(x in name for x in ("uiappearancedark", "tintable", "thumbnail", "small")):
                 score -= 80_000_000
             return score
 
@@ -81,11 +91,11 @@ with zipfile.ZipFile(archive) as z:
             "search_key": matched_key,
             "source": chosen.filename,
             "size": chosen.file_size,
-            "other_exact_matches": len(hits) - 1
+            "other_matches": len(hits) - 1
         })
 
 with open("package_to_drawable.txt", "w", encoding="utf-8") as f:
     for pkg, drawable in mapping.items():
         f.write(pkg + "=" + drawable + "\n")
 Path("icon-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-print(f"Matched {len(mapping)} of {len(packages)} apps; originals copied unchanged.")
+print(f"Matched {len(mapping)} of {len(packages)} apps; original PNG files copied byte-for-byte.")
