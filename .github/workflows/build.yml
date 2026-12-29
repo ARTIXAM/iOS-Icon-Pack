@@ -57,3 +57,8 @@ jobs:
           name: Icon-Matching-Report
           path: icon-report.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Icon-Source-Inventory
+          path: icon-source-inventory.txt
+          if-no-files-found: error
