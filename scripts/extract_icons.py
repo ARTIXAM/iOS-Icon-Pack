@@ -22,7 +22,8 @@ packages = []
 for line in components_file.read_text(encoding="utf-8").splitlines():
     if "/" in line:
         pkg = line.strip().split("/", 1)[0]
-        if pkg and pkg not in packages: packages.append(pkg)
+        if pkg and pkg not in packages:
+            packages.append(pkg)
 
 aliases = {}
 if aliases_file.exists():
@@ -34,30 +35,54 @@ if aliases_file.exists():
 report, mapping = [], {}
 with zipfile.ZipFile(archive) as z:
     pngs = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(".png")]
+    Path("icon-source-inventory.txt").write_text(
+        "\n".join(f"{i.file_size}\t{i.filename}" for i in pngs),
+        encoding="utf-8"
+    )
     by_stem = {}
     for item in pngs:
         by_stem.setdefault(norm(Path(item.filename).stem), []).append(item)
 
     for pkg in packages:
-        key = aliases.get(pkg, norm(pkg.rsplit(".", 1)[-1]))
-        hits = by_stem.get(key, []) if key else []
+        candidates = []
+        if pkg in aliases:
+            candidates.append(aliases[pkg])
+        candidates.extend([norm(pkg), norm(pkg.rsplit(".", 1)[-1])])
+        candidates = list(dict.fromkeys(k for k in candidates if k))
+        hits = []
+        matched_key = None
+        for key in candidates:
+            if by_stem.get(key):
+                hits = by_stem[key]
+                matched_key = key
+                break
         if not hits:
-            report.append({"package": pkg, "status": "not-found", "search_key": key})
+            report.append({"package": pkg, "status": "not-found", "search_keys": candidates})
             continue
+
         def rank(item):
             name = item.filename.lower()
             score = min(item.file_size, 100_000_000)
-            if "light" in name: score += 50_000_000
-            if any(x in name for x in ("dark", "alternate", "thumbnail", "small")): score -= 80_000_000
+            if "light" in name:
+                score += 50_000_000
+            if any(x in name for x in ("dark", "alternate", "thumbnail", "small")):
+                score -= 80_000_000
             return score
+
         hits.sort(key=rank, reverse=True)
         chosen = hits[0]
         drawable = safe(pkg.replace(".", "_"))
         with z.open(chosen) as src, (out / (drawable + ".png")).open("wb") as dst:
             shutil.copyfileobj(src, dst)
         mapping[pkg] = drawable
-        report.append({"package": pkg, "status": "matched", "source": chosen.filename,
-                       "size": chosen.file_size, "other_exact_matches": len(hits)-1})
+        report.append({
+            "package": pkg,
+            "status": "matched",
+            "search_key": matched_key,
+            "source": chosen.filename,
+            "size": chosen.file_size,
+            "other_exact_matches": len(hits) - 1
+        })
 
 with open("package_to_drawable.txt", "w", encoding="utf-8") as f:
     for pkg, drawable in mapping.items():
