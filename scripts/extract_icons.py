@@ -42,7 +42,11 @@ with zipfile.ZipFile(archive) as z:
             fragment = alias[len("@path:"):].lower()
             hits = [item for item in pngs if fragment in item.filename.lower()]
             # Only app-icon assets are eligible; never match generic words from package IDs.
-            app_icons = [item for item in hits if "appicon1024x1024_uiappearanceany" in item.filename.lower()]
+            app_icons = [
+                item for item in hits
+                if "appicon1024x1024_uiappearanceany" in item.filename.lower()
+                or Path(item.filename).name.lower() == "appicon60x60@2x.png"
+            ]
             hits = app_icons
         elif alias:
             key = alias.lower()
