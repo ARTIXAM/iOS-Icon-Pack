@@ -1,0 +1,1 @@
+# Optional package-to-icon filename aliases; add entries as package.name=IconName
