@@ -8,6 +8,7 @@ on:
       - "scripts/**"
       - "app/**"
       - ".github/workflows/build.yml"
+      - "THIRD_PARTY_NOTICES.md"
 permissions:
   contents: read
 jobs:
@@ -15,6 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout MIT-licensed iOS icon assets
+        uses: actions/checkout@v4
+        with:
+          repository: SysAdminDoc/iOSIconPack
+          ref: 9d42f2245e5c912db869153810214749f75a7341
+          path: upstream-ios-icon-pack
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,30 +32,47 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Check device component list
-        run: |
-          test -s device-components.txt || { echo "device-components.txt is missing or empty. Export it from Termux and commit it."; exit 1; }
-      - name: Download iOS system app icons archive (smaller asset)
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 \
-            -H "Accept: application/octet-stream" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/Anemonastrum/ios-assets/releases/assets/958000766" \
-            --output ios-icons.zip
-          unzip -tq ios-icons.zip | tail -n 2
-          echo "Downloaded $(du -h ios-icons.zip | cut -f1)"
-      - name: Extract original PNGs without shape changes
-        run: python3 scripts/extract_icons.py ios-icons.zip
-      - name: Generate launcher mapping XML
+      - name: Import approved iOS icons and PLE mask assets
+        run: python3 scripts/import_upstream_icons.py upstream-ios-icon-pack
+      - name: Generate Pixel Launcher Enhanced compatible mapping
         run: python3 scripts/make_appfilter.py
+      - name: Validate generated appfilter
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p='app/src/main/res/xml/appfilter.xml'
+          root=ET.parse(p).getroot()
+          items=[x for x in root.findall('item') if x.get('component') and x.get('drawable')]
+          assert len(items)==4, f'Expected 4 app mappings, got {len(items)}'
+          assert root.find('iconback') is not None
+          assert root.find('iconmask') is not None
+          assert root.find('scale') is not None
+          print('Validated:', len(items), 'exact component mappings + iconback/iconmask/scale')
+          PY
       - name: Build APK
         run: gradle --no-daemon assembleDebug
+      - name: Verify compiled resources inside APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -q 'ios18_gmail'
+          unzip -l "$APK" | grep -q 'ios18_camera'
+          unzip -l "$APK" | grep -q 'ios18_phone'
+          unzip -l "$APK" | grep -q 'ios18_photos'
+          unzip -l "$APK" | grep -q 'iconmask_squircle'
+          unzip -l "$APK" | grep -q 'iconback_tile'
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/aapt" dump xmltree "$APK" res/xml/appfilter.xml > compiled-appfilter.txt
+          test "$(grep -c 'ComponentInfo' compiled-appfilter.txt)" -eq 4
+          grep -q 'iconmask_squircle' compiled-appfilter.txt
+          grep -q 'iconback_tile' compiled-appfilter.txt
+          echo "APK contains all 4 mapped icons, fallback mask assets, and compiled appfilter entries."
       - name: Sign APK
         run: |
           keytool -genkeypair -v -keystore temporary.jks -storepass temporary123 -keypass temporary123 -alias artixam -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ARTIXAM"
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$BT/apksigner" sign --ks temporary.jks --ks-pass pass:temporary123 --key-pass pass:temporary123 --out app/build/outputs/apk/debug/ARTIXAM-iOS-Icon-Pack.apk app/build/outputs/apk/debug/app-debug.apk
+          "$BT/apksigner" verify --verbose app/build/outputs/apk/debug/ARTIXAM-iOS-Icon-Pack.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ARTIXAM-iOS-Icon-Pack-APK
@@ -58,9 +82,4 @@ jobs:
         with:
           name: Icon-Matching-Report
           path: icon-report.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Icon-Source-Inventory
-          path: icon-source-inventory.txt
           if-no-files-found: error
