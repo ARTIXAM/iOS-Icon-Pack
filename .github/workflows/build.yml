@@ -1,0 +1,57 @@
+name: Build ARTIXAM iOS Icon Pack
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "device-components.txt"
+      - "icon-aliases.txt"
+      - "scripts/**"
+      - "app/**"
+      - ".github/workflows/build.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Check device component list
+        run: |
+          test -s device-components.txt || { echo "device-components.txt is missing or empty. Export it from Termux and commit it."; exit 1; }
+      - name: Download original iOS icon archive
+        run: |
+          set -euo pipefail
+          TAG="iPhone19-7-iOS-27.3.1-24C101-52278913571-1"
+          curl --fail --location --retry 3 "https://api.github.com/repos/Anemonastrum/ios-assets/releases/tags/$TAG" --output release.json
+          URL="$(python3 -c 'import json; a=json.load(open("release.json"))["assets"]; print(next(x["browser_download_url"] for x in a if x["name"]=="Icons.zip"))')"
+          curl --fail --location --retry 3 "$URL" --output ios-icons.zip
+          echo "Downloaded $(du -h ios-icons.zip | cut -f1)"
+      - name: Extract original PNGs without shape changes
+        run: python3 scripts/extract_icons.py ios-icons.zip
+      - name: Generate launcher mapping XML
+        run: python3 scripts/make_appfilter.py
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+      - name: Sign APK
+        run: |
+          keytool -genkeypair -v -keystore temporary.jks -storepass temporary123 -keypass temporary123 -alias artixam -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=ARTIXAM"
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/apksigner" sign --ks temporary.jks --ks-pass pass:temporary123 --key-pass pass:temporary123 --out app/build/outputs/apk/debug/ARTIXAM-iOS-Icon-Pack.apk app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARTIXAM-iOS-Icon-Pack-APK
+          path: app/build/outputs/apk/debug/ARTIXAM-iOS-Icon-Pack.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Icon-Matching-Report
+          path: icon-report.json
+          if-no-files-found: error
