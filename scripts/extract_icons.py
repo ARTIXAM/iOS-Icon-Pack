@@ -32,7 +32,7 @@ report, mapping = [], {}
 with zipfile.ZipFile(archive) as z:
     pngs = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(".png")]
     Path("icon-source-inventory.txt").write_text(
-        "\\n".join(f"{i.file_size}\\t{i.filename}" for i in pngs),
+        "\n".join(f"{i.file_size}\\t{i.filename}" for i in pngs),
         encoding="utf-8"
     )
     for pkg in packages:
@@ -74,6 +74,6 @@ with zipfile.ZipFile(archive) as z:
 
 with open("package_to_drawable.txt", "w", encoding="utf-8") as f:
     for pkg, drawable in mapping.items():
-        f.write(pkg + "=" + drawable + "\\n")
+        f.write(pkg + "=" + drawable + "\n")
 Path("icon-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 print(f"Matched {len(mapping)} of {len(packages)} apps; only explicit app-icon aliases used; source PNG bytes preserved exactly.")
