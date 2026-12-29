@@ -1,1 +1,6 @@
-# Optional package-to-icon filename aliases; add entries as package.name=IconName
+# Curated iOS system icon equivalents present in the original archive.
+# Path fragments intentionally select original iOS assets; no icon shape processing is applied.
+com.android.dialer=@path:UserNotifications/Bundles/com.apple.mobilephone.bundle/Assets.car.export/Phone-1024_Light
+com.miui.gallery=@path:AppPlaceholders/Photos.app/Assets.car.export/AppIcon1024x1024_UIAppearanceAny
+com.google.android.GoogleCameraEng=@path:AppPlaceholders/Camera.app/Assets.car.export/AppIcon1024x1024_UIAppearanceAny
+com.google.android.gm=@path:AppPlaceholders/MobileMail.app/Assets.car.export/AppIcon1024x1024_UIAppearanceAny
